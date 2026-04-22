@@ -1,0 +1,3 @@
+# 抄送邮箱列表（每行一个，# 注释，空行忽略）
+# alice@example.com
+# bob@example.com

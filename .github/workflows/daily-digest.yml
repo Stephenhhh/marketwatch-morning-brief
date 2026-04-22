@@ -1,0 +1,56 @@
+name: Daily MarketWatch Brief
+
+on:
+  schedule:
+    - cron: "30 22 * * *"  # UTC 22:30 ≈ 北京 06:30
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "仅测试，不发邮件、不更新状态"
+        type: boolean
+        default: false
+      force_send:
+        description: "忽略去重，强制发送最新 N 条"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-digest
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Run digest
+        env:
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          ARGS=""
+          if [ "${{ inputs.dry_run }}" = "true" ]; then ARGS="$ARGS --dry-run"; fi
+          if [ "${{ inputs.force_send }}" = "true" ]; then ARGS="$ARGS --force-send"; fi
+          python -m src.main $ARGS
+
+      - name: Commit state.json
+        if: ${{ inputs.dry_run != true }}
+        uses: stefanzweifel/git-auto-commit-action@v5
+        with:
+          commit_message: "chore: update state.json [skip ci]"
+          file_pattern: state.json
+          commit_user_name: "digest-bot"
+          commit_user_email: "digest-bot@users.noreply.github.com"
